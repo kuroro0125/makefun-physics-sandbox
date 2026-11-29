@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Topple Lab — Physics Sandbox</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: #eaf6ff;
+    color: #173042;
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    overflow: hidden;
+  }
+  header {
+    background: linear-gradient(180deg, #ffffff, #dcefff);
+    border-bottom: 2px solid #9fc6e8;
+    padding: 6px 8px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    z-index: 5;
+  }
+  .brand { font-weight: 800; font-size: 19px; color: #0b6fa4; margin-right: 4px; white-space: nowrap; }
+  .brand span { color: #ff8c1a; }
+  .group { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+  .group-label { font-size: 11px; font-weight: 700; text-transform: uppercase; color: #5b7a90; margin: 0 2px; }
+  button {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 8px 11px;
+    font-size: 14px;
+    font-weight: 600;
+    border: 2px solid #9fc6e8;
+    border-radius: 10px;
+    background: #ffffff;
+    color: #173042;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  button:hover { background: #eef7ff; }
+  button.active { background: #ffd166; border-color: #e09f3e; }
+  button.warn { border-color: #ef476f; color: #b3123f; }
+  .gravity-box { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+  input[type="range"] { width: 110px; height: 44px; accent-color: #0b6fa4; }
+  #hud {
+    display: flex; flex-wrap: wrap; gap: 14px; align-items: center;
+    background: #173042; color: #fff;
+    padding: 6px 12px; font-size: 15px; font-weight: 700; z-index: 5;
+  }
+  #hud .num { color: #ffd166; font-variant-numeric: tabular-nums; }
+  #stage { position: relative; flex: 1; min-height: 0; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  .overlay {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: rgba(16, 42, 67, 0.45);
+    text-align: center; padding: 18px; z-index: 4;
+  }
+  .overlay.hidden { display: none; }
+  .card {
+    background: rgba(255,255,255,0.96);
+    border-radius: 18px;
+    padding: 20px 22px;
+    max-width: 340px;
+    box-shadow: 0 14px 40px rgba(0,0,0,0.35);
+  }
+  /* Title card sits in the top-left corner so the built tower behind
+     it stays substantially visible. */
+  #title-screen { align-items: flex-start; justify-content: flex-start; padding: 16px; }
+  .card h1 { font-size: 30px; color: #0b6fa4; letter-spacing: 1px; }
+  .card h1 span { color: #ff8c1a; }
+  .card h2 { font-size: 28px; color: #0b6fa4; margin-bottom: 8px; }
+  .card p { font-size: 15px; line-height: 1.5; margin: 10px 0 16px; }
+  .card .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .card button { font-size: 16px; padding: 10px 18px; }
+  .card button.primary { background: #ffd166; border-color: #e09f3e; }
+  #final-score { font-size: 44px; color: #ff8c1a; font-weight: 800; }
+  @media (max-width: 640px) {
+    .brand { font-size: 16px; }
+    .card h1 { font-size: 30px; }
+    button { font-size: 13px; padding: 7px 9px; }
+  }
+</style>
+</head>
+<body>
+<header id="toolbar">
+  <div class="brand">🧪 TOPPLE <span>LAB</span></div>
+  <div class="group" role="group" aria-label="Tools">
+    <span class="group-label">Tools</span>
+    <button data-tool="hand" class="active">🤚 Hand</button>
+    <button data-tool="ball">🔴 Ball</button>
+    <button data-tool="box">📦 Box</button>
+    <button data-tool="plank">🪵 Plank</button>
+    <button data-tool="spring">🌀 Spring</button>
+    <button data-tool="bomb">💣 Bomb</button>
+    <button data-tool="eraser">🧽 Eraser</button>
+  </div>
+  <div class="group" role="group" aria-label="Presets">
+    <span class="group-label">Scenes</span>
+    <button data-preset="tower">🗼 Tower</button>
+    <button data-preset="pyramid">🔺 Pyramid</button>
+    <button data-preset="ramp">🎢 Ramp</button>
+  </div>
+  <div class="group" role="group" aria-label="Physics controls">
+    <span class="group-label">Gravity</span>
+    <div class="gravity-box">
+      <input type="range" id="gravity-slider" min="-100" max="100" value="100" aria-label="Gravity strength">
+    </div>
+    <button id="btn-flip-gravity">🔄 Flip</button>
+    <button id="btn-zero-g">🚀 Zero-G</button>
+    <button id="btn-slowmo">🐢 Slow-Mo</button>
+    <button id="btn-pause">⏸ Pause</button>
+    <button id="btn-clear" class="warn">🗑 Clear</button>
+  </div>
+</header>
+
+<div id="hud">
+  <div id="hud-mode">Title</div>
+  <div id="hud-score-wrap">Score: <span class="num" id="hud-score">0</span></div>
+  <div id="hud-stars-wrap">Stars: <span class="num" id="hud-stars">0 / 3</span></div>
+  <div id="hud-timer-wrap">Time: <span class="num" id="hud-timer">∞</span></div>
+  <div id="hud-bombs-wrap">Bombs: <span class="num" id="hud-bombs">∞</span></div>
+  <div id="hud-bodies-wrap" style="display:none">Bodies: <span class="num" id="hud-bodies">0</span></div>
+</div>
+
+<div id="stage">
+  <canvas id="lab"></canvas>
+
+  <div class="overlay" id="title-screen">
+    <div class="card">
+      <h1>TOPPLE <span>LAB</span></h1>
+      <p>Build it. Stack it. Smash it! Drag and fling crates, balls and planks,
+         link them with springs, drop a bomb — or take the
+         <strong>Star Topple</strong> challenge: knock all 3 stars off the tower
+         in 60 seconds.</p>
+      <div class="row">
+        <button id="btn-play" class="primary">▶ Free Play</button>
+        <button id="btn-challenge">⭐ Challenge</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="result-panel">
+    <div class="card">
+      <h2 id="result-title">Time's Up!</h2>
+      <div id="final-score">0</div>
+      <p id="result-detail">Stars down: 0 / 3</p>
+      <div class="row">
+        <button id="btn-again" class="primary">↻ Play Again</button>
+        <button id="btn-free">▶ Free Play</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
